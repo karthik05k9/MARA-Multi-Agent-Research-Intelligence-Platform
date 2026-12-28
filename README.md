@@ -20,12 +20,13 @@ The interface keeps the complete research trail visible: every concept can be op
 ## What MARA does
 
 - Expands a broad question into focused search queries with an LLM-backed planning agent.
-- Searches arXiv, IEEE Xplore, technology RSS feeds, GitHub, and Hugging Face concurrently.
+- Searches arXiv, OpenAlex, IEEE Xplore, technology RSS feeds, GitHub, and Hugging Face concurrently.
 - Converts heterogeneous results into one consistent evidence model.  
 - Deduplicates and ranks records using relevance and freshness signals.   
 - Builds an interactive knowledge graph of concepts linked to supporting sources.
 - Produces brief and extensive summaries, findings, consensus points, and evidence gaps.
 - Shows an execution trace for each research, analysis, and synthesis agent.
+- Streams real planning, retrieval, ranking, graph, and synthesis progress to the interface.
 - Supports follow-up questions grounded only in the retrieved evidence.
 - Retains the ten most recent research sessions in browser `localStorage`.
 
@@ -69,6 +70,7 @@ flowchart LR
 
     subgraph RET["Retrieval agents"]
         FAN --> AX["arXiv Agent"]
+        FAN --> OA["OpenAlex Agent"]
         FAN --> IE["IEEE Agent"]
         FAN --> NW["News Agent"]
         FAN --> GH["GitHub Agent"]
@@ -76,6 +78,7 @@ flowchart LR
     end
 
     AX --> N["Normalize, deduplicate, and rank"]
+    OA --> N
     IE --> N
     NW --> N
     GH --> N
@@ -97,6 +100,7 @@ flowchart LR
 | --- | --- | --- |
 | Research Planning Agent | Interprets intent and expands the question into up to three focused searches | Topic and search terms |
 | arXiv Agent | Retrieves recent and relevant preprints | Normalized papers |
+| OpenAlex Agent | Retrieves cross-publisher scholarly works and concepts | Normalized papers |
 | IEEE Agent | Retrieves IEEE Xplore records when an API key is configured | Normalized papers |
 | News Agent | Searches configured technology RSS feeds | Normalized news items |
 | GitHub Agent | Finds relevant, recently active repositories | Normalized repositories |
@@ -125,7 +129,7 @@ sequenceDiagram
     API->>Plan: Interpret and expand the query
     Plan-->>API: Up to 3 focused searches
     par Search scholarly work
-        API->>Sources: arXiv + IEEE
+        API->>Sources: arXiv + OpenAlex + IEEE
     and Search implementation evidence
         API->>Sources: GitHub + Hugging Face
     and Search current discussion
@@ -189,7 +193,7 @@ Canonical shared server types live in `shared/research.ts`; the frontend mirrors
 | Interaction | Motion, Lucide React, React Force Graph 2D |
 | Backend | Node.js, Express, TypeScript, `tsx` |
 | LLM providers | Gemini, OpenAI-compatible Chat Completions, or Anthropic |
-| Data sources | arXiv, IEEE Xplore, RSS, GitHub, Hugging Face |
+| Data sources | arXiv, OpenAlex, IEEE Xplore, RSS, GitHub, Hugging Face |
 | Build | Vite for the client, esbuild for the server |
 | Client persistence | Browser `localStorage` for recent sessions |
 
@@ -290,10 +294,13 @@ npm run dev:client
 | `npm run dev:server` | Start the Express server with `tsx` |
 | `npm run dev:client` | Start only the Vite client |
 | `npm run lint` | Run TypeScript type-checking without emitting files |
+| `npm test` | Run API, citation, LLM-validation, stream-parser, fixture, and ranking tests |
+| `npm run test:e2e` | Build MARA and run desktop/mobile browser tests |
+| `npm run smoke:live` | Exercise the live streamed pipeline and grounded follow-up |
 | `npm run build` | Build the client and bundle the server into `dist/` |
-| `npm start` | Start the production bundle from `dist/server.cjs` |
+| `npm start` | Serve the production API and built frontend from one process |
 
-> The current production server serves the API bundle only. Deploy the generated frontend assets from `dist/` with a static host or add static-file serving to Express before using `npm start` as a single-service deployment.
+After `npm run build`, the Express production process serves both the API and the generated frontend assets from `dist/`. The Vite development server proxies `/api` requests to port 3000.
 
 ## API reference
 
@@ -323,6 +330,16 @@ Content-Type: application/json
 
 `query` is required. `maxResults` defaults to `10` and is clamped to the range `1–25`. Retrieval failures are isolated with `Promise.allSettled`, so one unavailable provider does not discard successful results from the others.
 
+### Stream research progress
+
+```http
+POST /api/research/query/stream
+Content-Type: application/json
+Accept: text/event-stream
+```
+
+This endpoint accepts the same body as `/api/research/query` and emits typed server-sent events for planning, retrieval, ranking, graph construction, synthesis, and the final `ResearchResult`. Disconnecting aborts active provider and LLM requests.
+
 ### Ask an evidence-grounded follow-up
 
 ```http
@@ -347,6 +364,7 @@ The frontend supplies the normalized sources and compact conversation history. T
 .
 ├── src/
 │   ├── pages/ResearchExplorer.tsx    # Active research workspace and graph UI
+│   ├── data/demoResearch.ts          # Deterministic saved research fixture
 │   ├── types/researchResult.ts       # Client response types
 │   ├── App.tsx                       # Active React application root
 │   └── main.tsx                      # Browser entry point
@@ -354,22 +372,19 @@ The frontend supplies the normalized sources and compact conversation history. T
 │   ├── agents/                       # Planning, retrieval, graph, synthesis, follow-up
 │   ├── llm/                          # Provider-neutral LLM adapter
 │   ├── routes/research.ts            # Active research and follow-up endpoints
-│   ├── services/                     # Earlier provider service adapters
-│   ├── utils/                        # Normalization, clustering, and ranking helpers
+│   ├── utils/                        # Normalization, ranking, and request-timeout helpers
 │   └── app.ts                        # Express application and health endpoint
 ├── shared/research.ts                # Shared research domain contracts
-├── data/projects.json                # Earlier server-side project storage scaffold
+├── tests/                            # Citation, fixture, and ranking correctness tests
 ├── server.ts                         # API process entry point
 ├── vite.config.ts                    # Vite, React, and Tailwind configuration
 ├── .env.example                      # Environment template
 └── package.json                      # Scripts and dependencies
 ```
 
-Some files with alternate suffixes and the older `App_1.tsx` represent earlier prototypes and are not imported by the active `App.tsx` → `ResearchExplorer.tsx` path. When extending the current product, begin with the active files identified above.
-
 ## Acknowledgements
 
-MARA builds on public research and developer ecosystems including arXiv, IEEE Xplore, GitHub, Hugging Face, and the publishers exposed through its configured RSS feeds. Each retrieved item remains linked to its original source.
+MARA builds on public research and developer ecosystems including arXiv, OpenAlex, IEEE Xplore, GitHub, Hugging Face, and the publishers exposed through its configured RSS feeds. Each retrieved item remains linked to its original source.
 
 ---
 

@@ -4,6 +4,7 @@ import {
   scoreFreshness,
   scoreRelevance,
 } from "../utils/normalize";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 function clampMax(n: number, max: number) {
   return Math.max(1, Math.min(n, max));
@@ -11,7 +12,8 @@ function clampMax(n: number, max: number) {
 
 export async function fetchGithubRepos(
   query: string,
-  maxResults = 10
+  maxResults = 10,
+  signal?: AbortSignal
 ): Promise<NormalizedSource[]> {
   const q = query.trim();
   if (!q) return [];
@@ -25,7 +27,7 @@ export async function fetchGithubRepos(
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "User-Agent": "multi-agent-ai-research-assistant/1.0",
-    "X-GitHub-Api-Version": "2026-03-10",
+    "X-GitHub-Api-Version": "2022-11-28",
   };
 
   const token = process.env.GITHUB_TOKEN?.trim();
@@ -33,7 +35,7 @@ export async function fetchGithubRepos(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url.toString(), { headers });
+  const res = await fetchWithTimeout(url, { headers, signal });
 
   if (!res.ok) {
     throw new Error(`GitHub request failed: ${res.status} ${res.statusText}`);

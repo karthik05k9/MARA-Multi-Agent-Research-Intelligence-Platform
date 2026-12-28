@@ -4,6 +4,7 @@ import {
   scoreRelevance,
   normalizeArxivEntry,
 } from "../utils/normalize";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 function asArray(value: any): any[] {
   if (Array.isArray(value)) return value;
@@ -29,7 +30,8 @@ function buildIeeeUrl(query: string, maxResults: number) {
 
 export async function fetchIeeePapers(
   query: string,
-  maxResults = 10
+  maxResults = 10,
+  signal?: AbortSignal
 ): Promise<NormalizedSource[]> {
   const apiKey = process.env.IEEE_API_KEY?.trim();
   if (!apiKey) {
@@ -38,7 +40,8 @@ export async function fetchIeeePapers(
 
   const url = buildIeeeUrl(query.trim(), maxResults);
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
+    signal,
     headers: {
       Accept: "application/json",
       "User-Agent": "multi-agent-ai-research-assistant/1.0",

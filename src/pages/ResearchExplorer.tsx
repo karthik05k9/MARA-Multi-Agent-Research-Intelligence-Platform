@@ -1,6 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
-import ForceGraph2D from "react-force-graph-2d";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -8,14 +6,10 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
-  ExternalLink,
-  FileText,
   Filter,
-  GitBranch,
   Layers,
   Loader2,
   MessageSquareText,
-  Newspaper,
   Plus,
   Search,
   Sparkles,
@@ -24,21 +18,40 @@ import {
   Info,
   RotateCcw,
   CheckCircle2,
-  Network,
   ShieldCheck,
   AlertTriangle,
   Radio,
+  PlayCircle,
+  Database,
+  Download,
+  Trash2,
+  CircleStop,
 } from "lucide-react";
-import type { NormalizedSource, ResearchResult, TopicNode } from "../types/researchResult";
+import type {
+  NormalizedSource,
+  ResearchResult,
+  ResearchStreamEvent,
+} from "../types/researchResult";
+import { DEMO_FOLLOW_UPS, DEMO_QUERY, DEMO_RESULT } from "../data/demoResearch";
+import { readResearchEventStream } from "../researchStream";
+import { ResearchGraph } from "../components/research/ResearchGraph";
+import {
+  CitationText,
+  RESEARCH_STEPS,
+  ResearchProgress,
+  SourceCard,
+} from "../components/research/ResearchPresentation";
 
 type SummaryMode = "brief" | "extensive";
-type SourceTab = "all" | NormalizedSource["type"];
+type SourceTab = "all" | "paper" | "news" | "repo" | "model";
+type SourceSort = "ranked" | "newest";
 
 interface RecentSearchItem {
   id: string;
   query: string;
   timestamp: string;
   result: ResearchResult;
+  demo?: boolean;
 }
 
 interface FollowUpMessage {
@@ -49,7 +62,6 @@ interface FollowUpMessage {
 }
 
 const RECENTS_KEY = "mara_recents_v1";
-
 function formatTime(value: string) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
@@ -69,56 +81,6 @@ function formatDate(value: string) {
   });
 }
 
-function typeLabel(type: NormalizedSource["type"]) {
-  switch (type) {
-    case "paper":
-      return "Paper";
-    case "article":
-      return "Article";
-    case "news":
-      return "News";
-    case "repo":
-      return "GitHub Repo";
-    case "model":
-      return "Model";
-    default:
-      return type;
-  }
-}
-
-function typeIcon(type: NormalizedSource["type"]) {
-  switch (type) {
-    case "paper":
-      return <FileText className="h-4 w-4" />;
-    case "article":
-    case "news":
-      return <Newspaper className="h-4 w-4" />;
-    case "repo":
-      return <GitBranch className="h-4 w-4" />;
-    case "model":
-      return <Brain className="h-4 w-4" />;
-    default:
-      return <FileText className="h-4 w-4" />;
-  }
-}
-
-function sourceAccent(type: NormalizedSource["type"]) {
-  switch (type) {
-    case "paper":
-      return "from-blue-50 to-blue-100 text-blue-700 border-blue-200";
-    case "article":
-      return "from-amber-50 to-amber-100 text-amber-700 border-amber-200";
-    case "news":
-      return "from-emerald-50 to-emerald-100 text-emerald-700 border-emerald-200";
-    case "repo":
-      return "from-violet-50 to-violet-100 text-violet-700 border-violet-200";
-    case "model":
-      return "from-cyan-50 to-cyan-100 text-cyan-700 border-cyan-200";
-    default:
-      return "from-slate-50 to-slate-100 text-slate-700 border-slate-200";
-  }
-}
-
 function groupByType(sources: NormalizedSource[]) {
   return sources.reduce<Record<string, NormalizedSource[]>>((acc, src) => {
     acc[src.type] ??= [];
@@ -127,291 +89,15 @@ function groupByType(sources: NormalizedSource[]) {
   }, {});
 }
 
-function SourceCard({ source }: { source: NormalizedSource }) {
-  const accent = sourceAccent(source.type);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:shadow-sm"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className={`rounded-xl border bg-gradient-to-br p-2 ${accent}`}>
-            {typeIcon(source.type)}
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                {typeLabel(source.type)}
-              </span>
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-500">
-                {source.source}
-              </span>
-            </div>
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 block text-sm font-semibold leading-snug text-slate-900 hover:text-blue-700"
-            >
-              {source.title}
-            </a>
-          </div>
-        </div>
-
-        <a
-          href={source.url}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-500 transition hover:border-slate-300 hover:text-slate-900"
-          aria-label={`Open ${source.title}`}
-        >
-          <ExternalLink className="h-4 w-4" />
-        </a>
-      </div>
-
-      <p className="mt-3 text-sm leading-relaxed text-slate-600">
-        {source.snippet || "No snippet available."}
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-500">
-          <Clock3 className="h-3.5 w-3.5" />
-          {formatDate(source.publishedAt)}
-        </span>
-        <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-500">
-          Relevance {Math.round(source.relevance * 100)}%
-        </span>
-        <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-500">
-          Freshness {Math.round(source.freshness * 100)}%
-        </span>
-      </div>
-
-      {source.tags?.length ? (
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {source.tags.slice(0, 6).map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-500"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      ) : null}
-    </motion.div>
-  );
-}
-
-function NodeGraph({
-  query,
-  nodes,
-  selectedNodeId,
-  onSelectNode,
-}: {
-  query: string;
-  nodes: TopicNode[];
-  selectedNodeId: string | null;
-  onSelectNode: (id: string | null) => void;
-}) {
-  const [keywordFilter, setKeywordFilter] = useState("");
-  const [graphWidth, setGraphWidth] = useState(900);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const graphRef = useRef<any>(null);
-
-  const shown = useMemo(() => {
-    const clean = keywordFilter.trim().toLowerCase();
-    const filtered = clean
-      ? nodes.filter((node) => node.label.toLowerCase().includes(clean))
-      : nodes;
-    return filtered.slice(0, 14);
-  }, [nodes, keywordFilter]);
-
-  const graphData = useMemo(() => {
-    const graphNodes = [
-      {
-        id: "query-root",
-        label: query,
-        kind: "query",
-        sourceCount: nodes.length,
-        val: 18,
-        color: "#2563eb",
-        fx: 0,
-        fy: 0,
-      },
-      ...shown.map((node, index) => ({
-        id: node.id,
-        label: node.label,
-        kind: "concept",
-        sourceCount: node.sourceCount,
-        val: Math.max(5, Math.min(13, 5 + node.sourceCount * 0.8)),
-        color: ["#0ea5e9", "#8b5cf6", "#14b8a6", "#f59e0b", "#ec4899"][index % 5],
-      })),
-    ];
-    const links = shown.map((node) => ({
-      source: "query-root",
-      target: node.id,
-      nodeId: node.id,
-      sourceCount: node.sourceCount,
-    }));
-    return { nodes: graphNodes, links };
-  }, [nodes.length, query, shown]);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const updateWidth = () => {
-      if (containerRef.current) setGraphWidth(Math.max(320, containerRef.current.clientWidth));
-    };
-    updateWidth();
-    const observer = new ResizeObserver(updateWidth);
-    observer.observe(containerRef.current);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const graph = graphRef.current;
-    if (!graph) return;
-    graph.d3Force("charge")?.strength(-260);
-    graph.d3Force("link")?.distance(125).strength(0.75);
-    graph.d3ReheatSimulation();
-    const timer = window.setTimeout(() => graph.zoomToFit?.(450, 70), 850);
-    return () => window.clearTimeout(timer);
-  }, [graphData]);
-
-  const selectGraphNode = (node: any) => {
-    if (node.id === "query-root") {
-      onSelectNode(null);
-      return;
-    }
-    onSelectNode(String(node.id));
-    graphRef.current?.centerAt?.(node.x, node.y, 500);
-    graphRef.current?.zoom?.(2.2, 500);
-  };
-
-  return (
-    <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)]">
-      <div className="flex flex-col gap-3 border-b border-slate-200 bg-white px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-slate-700">
-            <Network className="h-4 w-4 text-blue-600" />
-            <span className="text-xs font-semibold uppercase tracking-[0.2em]">
-              Key concepts found in the research
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Drag, zoom, or select a concept or relationship to inspect its supporting sources.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-500">
-            <Search className="h-3.5 w-3.5" />
-            <input
-              value={keywordFilter}
-              onChange={(event) => setKeywordFilter(event.target.value)}
-              placeholder="Find a concept"
-              className="w-32 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
-            />
-          </label>
-          <button
-            onClick={() => onSelectNode(null)}
-            className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-              selectedNodeId === null
-                ? "border-blue-300 bg-blue-50 text-blue-700"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            All evidence
-          </button>
-          <button
-            onClick={() => graphRef.current?.zoomToFit?.(500, 70)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            Recenter
-          </button>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-            {nodes.length} concepts
-          </div>
-        </div>
-      </div>
-
-      <div ref={containerRef} className="relative h-[520px] bg-white">
-        <ForceGraph2D
-          ref={graphRef}
-          width={graphWidth}
-          height={520}
-          graphData={graphData}
-          backgroundColor="#ffffff"
-          enableNodeDrag
-          enablePanInteraction
-          enableZoomInteraction
-          minZoom={0.6}
-          maxZoom={5}
-          warmupTicks={40}
-          cooldownTicks={140}
-          d3AlphaDecay={0.035}
-          d3VelocityDecay={0.28}
-          linkColor={(link: any) => link.nodeId === selectedNodeId ? "#2563eb" : "#cbd5e1"}
-          linkWidth={(link: any) => link.nodeId === selectedNodeId ? 3 : 1.5}
-          linkDirectionalParticles={(link: any) => link.nodeId === selectedNodeId ? 3 : 0}
-          linkDirectionalParticleColor={() => "#2563eb"}
-          linkDirectionalParticleWidth={2.5}
-          onNodeClick={selectGraphNode}
-          onLinkClick={(link: any) => onSelectNode(String(link.nodeId))}
-          nodePointerAreaPaint={(node: any, color, context) => {
-            context.fillStyle = color;
-            context.beginPath();
-            context.arc(node.x, node.y, node.kind === "query" ? 21 : 16, 0, 2 * Math.PI);
-            context.fill();
-          }}
-          nodeCanvasObject={(node: any, context, globalScale) => {
-            const active = node.id === selectedNodeId;
-            const radius = node.kind === "query" ? 15 : Math.max(7, Math.min(12, 6 + node.sourceCount * 0.55));
-            context.beginPath();
-            context.arc(node.x, node.y, radius + (active ? 3 : 0), 0, 2 * Math.PI);
-            context.fillStyle = active ? "#1d4ed8" : node.color;
-            context.fill();
-            context.lineWidth = active ? 3 : 1.5;
-            context.strokeStyle = active ? "#93c5fd" : "#ffffff";
-            context.stroke();
-
-            const fontSize = Math.max(10 / globalScale, node.kind === "query" ? 5.2 : 4.4);
-            context.font = `${node.kind === "query" ? 700 : 600} ${fontSize}px Inter, sans-serif`;
-            context.textAlign = "center";
-            context.textBaseline = "top";
-            const label = String(node.label);
-            const maxLabel = node.kind === "query" ? 34 : 24;
-            const display = label.length > maxLabel ? `${label.slice(0, maxLabel - 3)}...` : label;
-            const textWidth = context.measureText(display).width;
-            context.fillStyle = "rgba(255,255,255,.94)";
-            context.fillRect(node.x - textWidth / 2 - 3, node.y + radius + 3, textWidth + 6, fontSize + 5);
-            context.fillStyle = node.kind === "query" ? "#1e3a8a" : "#334155";
-            context.fillText(display, node.x, node.y + radius + 5);
-          }}
-        />
-        {!shown.length ? (
-          <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-8 text-sm text-slate-500">
-            No concepts match that filter.
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-[11px] text-slate-500">
-        <span className="inline-flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Research question
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-violet-500" /> Evidence-backed concept
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="h-px w-5 bg-slate-400" /> Connection to supporting sources
-        </span>
-        <span className="ml-auto">Circle size reflects the amount of supporting evidence</span>
-      </div>
-    </div>
-  );
+async function responseError(response: Response, fallback: string) {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const payload = await response.json().catch(() => null) as { error?: unknown } | null;
+    const message = String(payload?.error ?? "").trim();
+    if (message) return message;
+  }
+  const text = await response.text().catch(() => "");
+  return text.trim() || fallback;
 }
 
 export default function ResearchExplorer() {
@@ -420,6 +106,7 @@ export default function ResearchExplorer() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [summaryMode, setSummaryMode] = useState<SummaryMode>("extensive");
   const [sourceTab, setSourceTab] = useState<SourceTab>("all");
+  const [sourceSort, setSourceSort] = useState<SourceSort>("ranked");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentSearchItem[]>([]);
@@ -427,6 +114,14 @@ export default function ResearchExplorer() {
   const [bottomQuery, setBottomQuery] = useState("");
   const [followUps, setFollowUps] = useState<FollowUpMessage[]>([]);
   const [followUpLoading, setFollowUpLoading] = useState(false);
+  const [isDemo, setIsDemo] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
+  const [maxResults, setMaxResults] = useState(10);
+  const [progressMessage, setProgressMessage] = useState(RESEARCH_STEPS[0]);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const demoRunRef = useRef(0);
+
+  useEffect(() => () => searchAbortRef.current?.abort(), []);
 
   useEffect(() => {
     try {
@@ -452,20 +147,39 @@ export default function ResearchExplorer() {
     return result.nodes.find((n) => n.id === selectedNodeId) ?? null;
   }, [result, selectedNodeId]);
 
-  const visibleSources = useMemo(() => {
+  const scopedSources = useMemo(() => {
     if (!result) return [] as NormalizedSource[];
 
     let list = result.sources;
     if (selectedNode) {
       list = list.filter((s) => selectedNode.sourceIds.includes(s.id));
     }
-    if (sourceTab !== "all") {
-      list = list.filter((s) => s.type === sourceTab);
-    }
     return list;
-  }, [result, selectedNode, sourceTab]);
+  }, [result, selectedNode]);
 
-  const groupedSources = useMemo(() => groupByType(visibleSources), [visibleSources]);
+  const visibleSources = useMemo(() => {
+    let list = scopedSources;
+    if (sourceTab !== "all") {
+      list = list.filter((source) =>
+        sourceTab === "news"
+          ? source.type === "news" || source.type === "article"
+          : source.type === sourceTab
+      );
+    }
+    return [...list].sort((a, b) => {
+      if (sourceSort === "newest") {
+        const timeA = new Date(a.publishedAt).getTime();
+        const timeB = new Date(b.publishedAt).getTime();
+        return (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA);
+      }
+      const scoreA = a.relevance * 0.7 + a.freshness * 0.3;
+      const scoreB = b.relevance * 0.7 + b.freshness * 0.3;
+      return scoreB - scoreA;
+    });
+  }, [scopedSources, sourceTab, sourceSort]);
+
+  const groupedSources = useMemo(() => groupByType(scopedSources), [scopedSources]);
+  const visibleGroupedSources = useMemo(() => groupByType(visibleSources), [visibleSources]);
 
   const visibleRecents = useMemo(() => {
     const q = sidebarFilter.trim().toLowerCase();
@@ -478,7 +192,7 @@ export default function ResearchExplorer() {
     return summaryMode === "brief" ? result.summary.brief : result.summary.extensive;
   }, [result, summaryMode]);
 
-  const addRecent = (next: ResearchResult) => {
+  const addRecent = (next: ResearchResult, demo = false) => {
     setRecents((prev) => {
       const filtered = prev.filter((r) => r.query.toLowerCase() !== next.query.toLowerCase());
       return [
@@ -487,6 +201,7 @@ export default function ResearchExplorer() {
           query: next.query,
           timestamp: next.generatedAt,
           result: next,
+          demo,
         },
         ...filtered,
       ].slice(0, 10);
@@ -501,42 +216,97 @@ export default function ResearchExplorer() {
     }
 
     setLoading(true);
+    setIsDemo(false);
+    setLoadingStep(0);
+    setProgressMessage(RESEARCH_STEPS[0]);
     setError(null);
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
 
     try {
-      const res = await fetch("http://localhost:3000/api/research/query", {
+      const res = await fetch("/api/research/query/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           query: clean,
-          maxResults: 10,
+          maxResults,
         }),
       });
 
       const contentType = res.headers.get("content-type") || "";
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || "Research request failed.");
+        throw new Error(await responseError(res, "Research request failed."));
       }
-      if (!contentType.includes("application/json")) {
+      if (!contentType.includes("text/event-stream")) {
         const text = await res.text();
-        throw new Error(`Expected JSON response, got ${contentType}. ${text.slice(0, 120)}`);
+        throw new Error(`Expected a research event stream, got ${contentType}. ${text.slice(0, 120)}`);
       }
 
-      const data = (await res.json()) as ResearchResult;
+      let data: ResearchResult | null = null;
+      await readResearchEventStream(res, (event: ResearchStreamEvent) => {
+        if (event.type === "progress") {
+          setLoadingStep(event.progress.step);
+          setProgressMessage(event.progress.message);
+        } else if (event.type === "result") {
+          data = event.result;
+        } else {
+          throw new Error(event.error);
+        }
+      });
+      if (!data) throw new Error("The research stream ended before returning a result.");
+
       setResult(data);
       setSelectedNodeId(null);
       setSummaryMode("extensive");
       setSourceTab("all");
+      setSourceSort("ranked");
       setQuery("");
       setBottomQuery("");
       setFollowUps([]);
       addRecent(data);
-    } catch (err: any) {
-      setError(err?.message || "Failed to search.");
+    } catch (error) {
+      const aborted = error instanceof Error && error.name === "AbortError";
+      setError(aborted ? "Research cancelled." : error instanceof Error ? error.message : "Failed to search.");
     } finally {
+      if (searchAbortRef.current === controller) searchAbortRef.current = null;
       setLoading(false);
     }
+  };
+
+  const loadDemoResearch = async () => {
+    if (loading) return;
+    setLoading(true);
+    setError(null);
+    setIsDemo(true);
+    setFollowUps([]);
+    setSelectedNodeId(null);
+    setSourceTab("all");
+    setSourceSort("ranked");
+    setSummaryMode("extensive");
+    const runId = ++demoRunRef.current;
+
+    for (let index = 0; index < RESEARCH_STEPS.length; index += 1) {
+      setLoadingStep(index);
+      setProgressMessage(RESEARCH_STEPS[index]);
+      await new Promise((resolve) => window.setTimeout(resolve, 420));
+      if (demoRunRef.current !== runId) return;
+    }
+
+    setResult(DEMO_RESULT);
+    setQuery("");
+    setBottomQuery("");
+    addRecent(DEMO_RESULT, true);
+    setLoading(false);
+  };
+
+  const cancelResearch = () => {
+    demoRunRef.current += 1;
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+    setLoading(false);
+    setError("Research cancelled.");
   };
 
   const openRecent = (item: RecentSearchItem) => {
@@ -544,10 +314,12 @@ export default function ResearchExplorer() {
     setSelectedNodeId(null);
     setSummaryMode("extensive");
     setSourceTab("all");
+    setSourceSort("ranked");
     setQuery(item.query);
     setBottomQuery("");
     setFollowUps([]);
     setError(null);
+    setIsDemo(Boolean(item.demo));
   };
 
   const startNewChat = () => {
@@ -555,15 +327,63 @@ export default function ResearchExplorer() {
     setSelectedNodeId(null);
     setSummaryMode("extensive");
     setSourceTab("all");
+    setSourceSort("ranked");
     setQuery("");
     setBottomQuery("");
     setFollowUps([]);
     setError(null);
+    setIsDemo(false);
+  };
+
+  const exportResearch = () => {
+    if (!result) return;
+    const markdown = [
+      `# ${result.query}`,
+      "",
+      `Generated: ${result.generatedAt}`,
+      "",
+      "## Research synthesis",
+      "",
+      result.summary.extensive,
+      "",
+      "## Evidence-backed findings",
+      "",
+      ...result.intelligence.insights.flatMap((insight) => [
+        `### ${insight.title}`,
+        "",
+        insight.explanation,
+        "",
+      ]),
+      "## Consensus",
+      "",
+      ...result.intelligence.consensus.map((item) => `- ${item}`),
+      "",
+      "## Evidence gaps",
+      "",
+      ...result.intelligence.gaps.map((item) => `- ${item}`),
+      "",
+      "## Sources",
+      "",
+      ...result.sources.map(
+        (source, index) =>
+          `[${index + 1}] [${source.title}](${source.url}) — ${source.source}`
+      ),
+      "",
+    ].join("\n");
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${result.query.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "mara-research"}.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   };
 
   const onMainSearch = () => queryBackend(query);
-  const onBottomSearch = async () => {
-    const question = bottomQuery.trim();
+  const onBottomSearch = async (suggestedQuestion?: string) => {
+    const question = (suggestedQuestion ?? bottomQuery).trim();
     if (!question || !result || followUpLoading) return;
 
     const evidenceSources = selectedNode
@@ -580,8 +400,26 @@ export default function ResearchExplorer() {
     setFollowUpLoading(true);
     setError(null);
 
+    if (isDemo) {
+      const savedAnswer = question.toLowerCase().includes("coordination")
+        ? DEMO_FOLLOW_UPS[1]
+        : DEMO_FOLLOW_UPS[0];
+      await new Promise((resolve) => window.setTimeout(resolve, 650));
+      setFollowUps((previous) => [
+        ...previous,
+        {
+          id: `assistant-demo-${Date.now()}`,
+          role: "assistant",
+          content: savedAnswer.answer,
+          citationIds: [...savedAnswer.citationIds],
+        },
+      ]);
+      setFollowUpLoading(false);
+      return;
+    }
+
     try {
-      const res = await fetch("http://localhost:3000/api/research/follow-up", {
+      const res = await fetch("/api/research/follow-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -593,7 +431,7 @@ export default function ResearchExplorer() {
       });
 
       if (!res.ok) {
-        throw new Error((await res.text()) || "Could not answer from the retrieved documents.");
+        throw new Error(await responseError(res, "Could not answer from the retrieved documents."));
       }
 
       const answer = await res.json() as { answer: string; citationIds: string[] };
@@ -627,7 +465,7 @@ export default function ResearchExplorer() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <div className="mx-auto flex min-h-screen max-w-[1800px]">
         {/* Sidebar */}
-        <aside className="flex w-[290px] flex-col border-r border-slate-200 bg-white px-4 py-4 shadow-[2px_0_18px_rgba(15,23,42,0.03)]">
+        <aside className="hidden w-[290px] flex-col border-r border-slate-200 bg-white px-4 py-4 shadow-[2px_0_18px_rgba(15,23,42,0.03)] lg:flex">
           <div className="flex items-center justify-between gap-3 px-1">
             <div>
               <div className="text-2xl font-extrabold tracking-tight text-blue-700">MARA</div>
@@ -653,14 +491,27 @@ export default function ResearchExplorer() {
                 value={sidebarFilter}
                 onChange={(e) => setSidebarFilter(e.target.value)}
                 placeholder="Search chats"
+                aria-label="Search recent research"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
             </div>
           </div>
 
-          <div className="mt-6 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-            <Clock3 className="h-4 w-4" />
-            Recents
+          <div className="mt-6 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+              <Clock3 className="h-4 w-4" />
+              Recents
+            </div>
+            {recents.length ? (
+              <button
+                onClick={() => setRecents([])}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                aria-label="Clear recent research"
+                title="Clear recent research"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
 
           <div className="mt-3 flex-1 overflow-y-auto pr-1">
@@ -685,6 +536,7 @@ export default function ResearchExplorer() {
                           </div>
                           <div className="mt-1 text-xs text-slate-500">
                             {formatTime(item.timestamp) || formatDate(item.timestamp)}
+                            {item.demo ? " · Demo snapshot" : ""}
                           </div>
                         </div>
                         <RotateCcw className="h-4 w-4 shrink-0 text-slate-400" />
@@ -707,6 +559,20 @@ export default function ResearchExplorer() {
 
         {/* Main panel */}
         <main className="flex min-w-0 flex-1 flex-col px-5 py-5 lg:px-6 lg:py-6">
+          <div className="mb-4 flex items-center justify-between lg:hidden">
+            <div>
+              <div className="text-xl font-extrabold tracking-tight text-blue-700">MARA</div>
+              <div className="text-xs text-slate-500">Research Intelligence Platform</div>
+            </div>
+            {hasResult ? (
+              <button
+                onClick={startNewChat}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              >
+                New research
+              </button>
+            ) : null}
+          </div>
           {!hasResult ? (
             <div className="flex flex-1 flex-col items-center justify-center rounded-[28px] border border-slate-200 bg-white px-8 py-10 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-3xl bg-blue-50 text-blue-700">
@@ -734,21 +600,62 @@ export default function ResearchExplorer() {
                           if (e.key === "Enter") onMainSearch();
                         }}
                         placeholder="Ask about Applied NLP, agentic systems, RAG, fine-tuning..."
+                        aria-label="Research question"
                         className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400 md:text-base"
                       />
                     </div>
                   </div>
                   <button
-                    onClick={onMainSearch}
-                    disabled={loading}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-60"
+                    onClick={loading ? cancelResearch : onMainSearch}
+                    className={`inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-semibold text-white transition ${
+                      loading ? "bg-rose-600 hover:bg-rose-500" : "bg-blue-600 hover:bg-blue-500"
+                    }`}
                   >
-                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                    Search
+                    {loading ? <CircleStop className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+                    {loading ? "Cancel" : "Search"}
                   </button>
                 </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1">
+                  <span className="text-xs text-slate-500">
+                    Searches scholarly work, news, repositories, and models in parallel.
+                  </span>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
+                    Results per source
+                    <select
+                      value={maxResults}
+                      onChange={(event) => setMaxResults(Number(event.target.value))}
+                      disabled={loading}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs outline-none"
+                    >
+                      <option value={5}>5</option>
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                    </select>
+                  </label>
+                </div>
                 {error ? <div className="mt-3 text-sm text-rose-600">{error}</div> : null}
+                {loading ? <ResearchProgress activeStep={loadingStep} message={progressMessage} /> : null}
               </div>
+
+              <button
+                onClick={loadDemoResearch}
+                disabled={loading}
+                className="mt-5 flex w-full max-w-3xl items-center justify-between gap-4 rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4 text-left transition hover:border-violet-300 hover:bg-violet-100 disabled:opacity-60"
+              >
+                <span className="flex items-center gap-3">
+                  <span className="rounded-xl bg-white p-2 text-violet-700 shadow-sm">
+                    <PlayCircle className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-bold text-violet-950">Explore the saved demonstration</span>
+                    <span className="mt-0.5 block text-xs text-violet-700">{DEMO_QUERY}</span>
+                  </span>
+                </span>
+                <span className="hidden rounded-full border border-violet-200 bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-700 md:block">
+                  No API required
+                </span>
+              </button>
 
               <div className="mt-6 grid w-full max-w-4xl grid-cols-1 gap-3 md:grid-cols-3">
                 {[
@@ -758,6 +665,7 @@ export default function ResearchExplorer() {
                 ].map((suggestion) => (
                   <button
                     key={suggestion}
+                    disabled={loading}
                     onClick={() => {
                       setQuery(suggestion);
                       queryBackend(suggestion);
@@ -775,30 +683,48 @@ export default function ResearchExplorer() {
               <div className="rounded-[28px] border border-slate-200 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <div className="text-2xl font-bold tracking-tight text-slate-900">
-                      {result?.query}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="text-2xl font-bold tracking-tight text-slate-900">
+                        {result?.query}
+                      </div>
+                      {isDemo ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-700">
+                          <Database className="h-3.5 w-3.5" />
+                          Saved demo snapshot
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-500">
                       <span>{result?.sources.length ?? 0} sources found</span>
                       <span>•</span>
-                      <span>Generated on {result ? formatDate(result.generatedAt) : ""} {result ? formatTime(result.generatedAt) : ""}</span>
+                      <span>{isDemo ? "Snapshot" : "Generated"} on {result ? formatDate(result.generatedAt) : ""} {result ? formatTime(result.generatedAt) : ""}</span>
                     </div>
                   </div>
-                  <button
-                    onClick={startNewChat}
-                    className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    New Search
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={exportResearch}
+                      className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <Download className="h-4 w-4" />
+                      Export Markdown
+                    </button>
+                    <button
+                      onClick={startNewChat}
+                      className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      New Search
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {/* Node graph */}
               {result ? (
-                <NodeGraph
+                <ResearchGraph
                   query={result.query}
                   nodes={result.nodes}
+                  sources={result.sources}
                   selectedNodeId={selectedNodeId}
                   onSelectNode={setSelectedNodeId}
                 />
@@ -873,8 +799,10 @@ export default function ResearchExplorer() {
                         </div>
                       </div>
                     ) : null}
-                    <div className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                      {summaryText || "Run a search to see the summary."}
+                    <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                      {summaryText
+                        ? <CitationText text={summaryText} sources={result.sources} />
+                        : "Run a search to see the summary."}
                     </div>
                   </div>
 
@@ -935,22 +863,37 @@ export default function ResearchExplorer() {
                         </span>
                       </div>
                       <div className="space-y-3">
-                        {result.intelligence.insights.map((insight, index) => (
-                          <div key={`${insight.title}-${index}`} className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <div className="flex items-start gap-3">
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-xs font-black text-violet-700">
-                                {index + 1}
-                              </span>
-                              <div>
-                                <h4 className="text-sm font-semibold text-slate-900">{insight.title}</h4>
-                                <p className="mt-1 text-xs leading-relaxed text-slate-600">{insight.explanation}</p>
-                                <div className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                  {insight.sourceIds.length} linked evidence items
+                        {result.intelligence.insights.map((insight, index) => {
+                          const connectedNode = result.nodes.find((node) =>
+                            insight.sourceIds.some((sourceId) => node.sourceIds.includes(sourceId))
+                          );
+                          return (
+                            <div key={`${insight.title}-${index}`} className="rounded-2xl border border-slate-200 bg-white p-4">
+                              <div className="flex items-start gap-3">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-xs font-black text-violet-700">
+                                  {index + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <h4 className="text-sm font-semibold text-slate-900">{insight.title}</h4>
+                                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{insight.explanation}</p>
+                                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                      {insight.sourceIds.length} linked evidence items
+                                    </span>
+                                    {connectedNode ? (
+                                      <button
+                                        onClick={() => setSelectedNodeId(connectedNode.id)}
+                                        className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-700 hover:bg-violet-100"
+                                      >
+                                        Highlight evidence
+                                      </button>
+                                    ) : null}
+                                  </div>
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ) : null}
@@ -1016,14 +959,14 @@ export default function ResearchExplorer() {
                             {selectedNode.label} ({visibleSources.length})
                           </span>
                         ) : (
-                          <span>All sources ({visibleSources.length})</span>
+                          <span>Showing {visibleSources.length} of {scopedSources.length} sources</span>
                         )}
                       </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2">
                       {([
-                        ["all", `All (${visibleSources.length})`],
+                        ["all", `All (${scopedSources.length})`],
                         ["paper", `Papers (${groupedSources.paper?.length ?? 0})`],
                         ["news", `News/Articles (${(groupedSources.news?.length ?? 0) + (groupedSources.article?.length ?? 0)})`],
                         ["repo", `GitHub Repos (${groupedSources.repo?.length ?? 0})`],
@@ -1041,17 +984,29 @@ export default function ResearchExplorer() {
                           {label}
                         </button>
                       ))}
+                      <label className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
+                        Sort
+                        <select
+                          value={sourceSort}
+                          onChange={(event) => setSourceSort(event.target.value as SourceSort)}
+                          className="bg-transparent text-xs text-slate-800 outline-none"
+                          aria-label="Sort retrieved sources"
+                        >
+                          <option value="ranked">Best match</option>
+                          <option value="newest">Newest</option>
+                        </select>
+                      </label>
                     </div>
                   </div>
 
                   <div className="max-h-[900px] space-y-4 overflow-y-auto pr-1">
                     {visibleSources.length ? (
                       (Object.entries({
-                        paper: groupedSources.paper ?? [],
-                        news: groupedSources.news ?? [],
-                        article: groupedSources.article ?? [],
-                        repo: groupedSources.repo ?? [],
-                        model: groupedSources.model ?? [],
+                        paper: visibleGroupedSources.paper ?? [],
+                        news: visibleGroupedSources.news ?? [],
+                        article: visibleGroupedSources.article ?? [],
+                        repo: visibleGroupedSources.repo ?? [],
+                        model: visibleGroupedSources.model ?? [],
                       }) as Array<[string, NormalizedSource[]]>).map(([type, items]) => {
                         if (!items.length) return null;
                         return (
@@ -1107,8 +1062,8 @@ export default function ResearchExplorer() {
                           <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
                             {message.role === "user" ? "Your question" : "Answer from retrieved documents"}
                           </div>
-                          <div className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                            {message.content}
+                          <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                            <CitationText text={message.content} sources={citedSources} />
                           </div>
                           {citedSources.length ? (
                             <div className="mt-3 border-t border-slate-200 pt-3">
@@ -1145,6 +1100,26 @@ export default function ResearchExplorer() {
 
               {/* Bottom search bar */}
               <div className="rounded-[28px] border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                {isDemo ? (
+                  <div className="mb-3 flex flex-wrap items-center gap-2 px-1">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                      Try a saved follow-up
+                    </span>
+                    {DEMO_FOLLOW_UPS.map((followUp) => (
+                      <button
+                        key={followUp.question}
+                        onClick={() => {
+                          setSelectedNodeId(null);
+                          void onBottomSearch(followUp.question);
+                        }}
+                        disabled={followUpLoading}
+                        className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-60"
+                      >
+                        {followUp.question}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="flex flex-col gap-3 md:flex-row md:items-center">
                   <div className="flex flex-1 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
                     <MessageSquareText className="h-4 w-4 text-slate-400" />
@@ -1152,14 +1127,15 @@ export default function ResearchExplorer() {
                       value={bottomQuery}
                       onChange={(e) => setBottomQuery(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") onBottomSearch();
+                        if (e.key === "Enter") void onBottomSearch();
                       }}
                       placeholder="Ask a follow-up using only the retrieved documents..."
+                      aria-label="Ask a follow-up question"
                       className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400 md:text-base"
                     />
                   </div>
                   <button
-                    onClick={onBottomSearch}
+                    onClick={() => void onBottomSearch()}
                     disabled={followUpLoading || !bottomQuery.trim()}
                     className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-60"
                   >

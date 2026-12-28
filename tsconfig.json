@@ -22,12 +22,5 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  },
-  "exclude": [
-    "serverrrr.ts",
-    "src/App_1.tsx",
-    "src/pages/ResearchExplorerr.tsx",
-    "server/services/**/*",
-    "server/utils/ranker.ts"
-  ]
+  }
 }

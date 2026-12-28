@@ -1,3 +1,7 @@
 export interface JsonLLM {
-  generateJson(prompt: string, schema?: Record<string, unknown>): Promise<string>;
+  generateJson(
+    prompt: string,
+    schema?: Record<string, unknown>,
+    signal?: AbortSignal
+  ): Promise<string>;
 }

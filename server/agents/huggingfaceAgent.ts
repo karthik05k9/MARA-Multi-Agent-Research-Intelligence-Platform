@@ -4,6 +4,7 @@ import {
   scoreFreshness,
   scoreRelevance,
 } from "../utils/normalize";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 function clampMax(n: number, max: number) {
   return Math.max(1, Math.min(n, max));
@@ -11,7 +12,8 @@ function clampMax(n: number, max: number) {
 
 export async function fetchHuggingFaceModels(
   query: string,
-  maxResults = 10
+  maxResults = 10,
+  signal?: AbortSignal
 ): Promise<NormalizedSource[]> {
   const q = query.trim();
   if (!q) return [];
@@ -33,7 +35,7 @@ export async function fetchHuggingFaceModels(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url.toString(), { headers });
+  const res = await fetchWithTimeout(url, { headers, signal });
 
   if (!res.ok) {
     throw new Error(`Hugging Face request failed: ${res.status} ${res.statusText}`);

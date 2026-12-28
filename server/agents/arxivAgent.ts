@@ -4,6 +4,7 @@ import {
   scoreRelevance,
 } from "../utils/normalize";
 import type { NormalizedSource } from "../../shared/research";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 function stripHtml(value: string) {
   return value
@@ -53,20 +54,22 @@ function buildArxivQuery(query: string) {
 
 export async function fetchArxivPapers(
   query: string,
-  maxResults = 10
+  maxResults = 10,
+  signal?: AbortSignal
 ): Promise<NormalizedSource[]> {
   const searchQuery = buildArxivQuery(query);
   const url =
-    `http://export.arxiv.org/api/query?search_query=${encodeURIComponent(searchQuery)}` +
+    `https://export.arxiv.org/api/query?search_query=${encodeURIComponent(searchQuery)}` +
     `&start=0&max_results=${Math.max(1, Math.min(maxResults, 25))}` +
     `&sortBy=submittedDate&sortOrder=descending`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
+    signal,
     headers: {
       "User-Agent": "multi-agent-ai-research-assistant/1.0",
       "Accept": "application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8",
     },
-  });
+  }, 20_000);
 
   if (!res.ok) {
     throw new Error(`arXiv request failed: ${res.status} ${res.statusText}`);

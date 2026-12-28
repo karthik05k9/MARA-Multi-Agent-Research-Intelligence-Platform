@@ -1,4 +1,5 @@
 import type { JsonLLM } from "../llm/types";
+import { parseJsonObject, stringArray, stringValue } from "../llm/json";
 
 const querySchema = {
   type: "object",
@@ -14,24 +15,12 @@ const querySchema = {
   required: ["topic", "intent", "outputStyle", "timeWindow", "subareas", "searchTerms"],
 };
 
-function toStringArray(value: unknown, fallback: string[]): string[] {
-  if (!Array.isArray(value)) return fallback;
-  return value.map((v) => String(v).trim()).filter(Boolean);
-}
-
-function cleanJsonText(text: string) {
-  return text
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-}
-
 export async function understandQuery(
   llm: JsonLLM,
   query: string,
   timeWindow: string,
-  mode: string
+  mode: string,
+  signal?: AbortSignal
 ) {
   const fallback = {
     topic: query.trim(),
@@ -61,23 +50,23 @@ Time window: "${timeWindow}"
 `;
 
   try {
-    const raw = await llm.generateJson(prompt, querySchema);
+    const raw = await llm.generateJson(prompt, querySchema, signal);
     if (!raw?.trim()) return fallback;
 
-    const cleaned = cleanJsonText(raw);
-    if (!cleaned) return fallback;
-
-    const parsed = JSON.parse(cleaned);
+    const parsed = parseJsonObject(raw, "Query planner response");
+    const subareas = stringArray(parsed, "subareas", 12);
+    const searchTerms = stringArray(parsed, "searchTerms", 12);
 
     return {
-      topic: String(parsed.topic ?? fallback.topic).trim() || fallback.topic,
-      intent: String(parsed.intent ?? fallback.intent),
-      outputStyle: String(parsed.outputStyle ?? fallback.outputStyle),
-      timeWindow: String(parsed.timeWindow ?? fallback.timeWindow),
-      subareas: toStringArray(parsed.subareas, fallback.subareas),
-      searchTerms: toStringArray(parsed.searchTerms, fallback.searchTerms),
+      topic: stringValue(parsed, "topic", { required: true, maxLength: 500 }),
+      intent: stringValue(parsed, "intent", { fallback: fallback.intent, maxLength: 100 }),
+      outputStyle: stringValue(parsed, "outputStyle", { fallback: fallback.outputStyle, maxLength: 100 }),
+      timeWindow: stringValue(parsed, "timeWindow", { fallback: fallback.timeWindow, maxLength: 100 }),
+      subareas: subareas.length ? subareas : fallback.subareas,
+      searchTerms: searchTerms.length ? searchTerms : fallback.searchTerms,
     };
   } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") throw err;
     console.error("Query agent failed, using fallback:", err);
     return fallback;
   }

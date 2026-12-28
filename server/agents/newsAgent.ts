@@ -5,6 +5,7 @@ import {
   scoreFreshness,
   scoreRelevance,
 } from "../utils/normalize";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 const parser = new Parser({
   timeout: 15000,
@@ -28,8 +29,14 @@ function queryTerms(query: string) {
     .slice(0, 3);
 }
 
-async function parseFeed(feedUrl: string, sourceName: string): Promise<NormalizedSource[]> {
-  const res = await fetch(feedUrl, {
+async function parseFeed(
+  feedUrl: string,
+  sourceName: string,
+  query: string,
+  signal?: AbortSignal
+): Promise<NormalizedSource[]> {
+  const res = await fetchWithTimeout(feedUrl, {
+    signal,
     headers: {
       "User-Agent": "multi-agent-ai-research-assistant/1.0",
       Accept: "application/rss+xml,application/atom+xml,application/xml,text/xml,*/*",
@@ -49,13 +56,17 @@ async function parseFeed(feedUrl: string, sourceName: string): Promise<Normalize
     const text = `${normalized.title} ${normalized.snippet} ${(normalized.tags ?? []).join(" ")}`;
     return {
       ...normalized,
-      relevance: scoreRelevance(text, normalized.title),
+      relevance: scoreRelevance(text, query),
       freshness: scoreFreshness(normalized.publishedAt),
     };
   });
 }
 
-export async function fetchTechNews(query: string, maxResults = 10): Promise<NormalizedSource[]> {
+export async function fetchTechNews(
+  query: string,
+  maxResults = 10,
+  signal?: AbortSignal
+): Promise<NormalizedSource[]> {
   const terms = queryTerms(query);
 
   const feeds: Array<{ source: string; url: string }> = [
@@ -72,7 +83,7 @@ export async function fetchTechNews(query: string, maxResults = 10): Promise<Nor
   }
 
   const settled = await Promise.allSettled(
-    feeds.map((f) => parseFeed(f.url, f.source))
+    feeds.map((f) => parseFeed(f.url, f.source, query, signal))
   );
 
   const all: NormalizedSource[] = [];

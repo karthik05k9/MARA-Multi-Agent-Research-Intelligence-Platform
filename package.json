@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "mara-research-intelligence-platform",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev:server": "tsx server.ts",
@@ -9,8 +9,11 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "clean": "node --input-type=module -e \"import fs from 'node:fs'; fs.rmSync('dist',{recursive:true,force:true}); fs.rmSync('server.js',{force:true});\"",
+    "lint": "tsc --noEmit",
+    "test": "node --import tsx --test tests/app.test.ts tests/citations.test.ts tests/demoResearch.test.ts tests/llmJson.test.ts tests/normalize.test.ts tests/researchStream.test.ts",
+    "test:e2e": "playwright test",
+    "smoke:live": "tsx scripts/live-smoke.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -27,6 +30,7 @@
     "rss-parser": "^3.13.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",

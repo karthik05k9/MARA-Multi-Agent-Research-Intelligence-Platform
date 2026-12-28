@@ -1,82 +1,3 @@
-// export interface EvidenceSource {
-//   id: string;
-//   title: string;
-//   source_type: "paper" | "github" | "article" | "model" | "benchmark";
-//   source_name: string;
-//   url: string;
-//   date: string;
-//   summary: string;
-//   topic_tags: string[];
-//   relevance_score: number;
-//   freshness_score: number;
-//   confidence: number;
-//   raw_text?: string;
-//   metadata?: Record<string, any>;
-// }
-
-// export interface HypothesisDebate {
-//   id: string;
-//   claim: string;
-//   pros: string;
-//   cons: string;
-//   confidence_score: number;
-//   evidence_strength: number; // Scale of 1 to 10
-//   novelty: number;            // Scale of 1 to 10
-//   risk: number;               // Scale of 1 to 10
-//   status: "supported" | "contested" | "refuted";
-//   reasoning: string;
-// }
-
-// export interface SynthesisReport {
-//   executiveSummary: string;
-//   keyTakeaways: string[];
-//   futureOutlook: string;
-//   confidenceRating: {
-//     score: number; // Out of 10
-//     explanation: string;
-//   };
-//   domainDistribution: {
-//     paper: number;
-//     github: number;
-//     article: number;
-//     model: number;
-//     benchmark: number;
-//   };
-// }
-
-// export interface ResearchParameters {
-//   topic: string;
-//   intent: string;
-//   outputStyle: string;
-//   timeWindow: string;
-//   subareas: string[];
-//   searchTerms: string[];
-// }
-
-// export interface ResearchProject {
-//   id: string;
-//   topic: string;
-//   timeWindow: "30d" | "90d" | "all";
-//   mode: "summarize" | "compare" | "forecast" | "debate" | "explain_simply";
-//   timestamp: string;
-//   parameters: ResearchParameters;
-//   sources: EvidenceSource[];
-//   hypotheses: HypothesisDebate[];
-//   report: SynthesisReport;
-//   chatHistory: ChatMessage[];
-// }
-
-// export interface ChatMessage {
-//   id: string;
-//   role: "user" | "assistant";
-//   content: string;
-//   timestamp: string;
-//   citations?: string[]; // EvidenceSource IDs
-// }
-
-
-
-
 export type SourceType = "paper" | "article" | "news" | "repo" | "model";
 
 export interface NormalizedSource {
@@ -138,3 +59,14 @@ export interface ResearchResult {
   summary: SummaryResult;
   intelligence: ResearchIntelligence;
 }
+
+export interface ResearchProgress {
+  step: 0 | 1 | 2 | 3 | 4;
+  stage: "planning" | "retrieval" | "ranking" | "graph" | "synthesis";
+  message: string;
+}
+
+export type ResearchStreamEvent =
+  | { type: "progress"; progress: ResearchProgress }
+  | { type: "result"; result: ResearchResult }
+  | { type: "error"; error: string };

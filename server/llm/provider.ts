@@ -1,4 +1,5 @@
 import type { JsonLLM } from "./types";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 function getEnv(name: string): string | undefined {
   const value = process.env[name];
@@ -28,6 +29,53 @@ function extractAnthropicText(data: any): string {
     .trim();
 }
 
+function abortError() {
+  const error = new Error("Request aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+async function retryDelay(milliseconds: number, signal?: AbortSignal | null) {
+  if (signal?.aborted) throw abortError();
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, milliseconds);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(abortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function requestJson(url: string, init: RequestInit) {
+  const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
+  let lastResponse: Response | null = null;
+  let lastData: any = null;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await fetchWithTimeout(url, init, 45_000);
+    const data = await response.json().catch(() => ({}));
+    lastResponse = response;
+    lastData = data;
+    if (response.ok || !retryableStatuses.has(response.status) || attempt === 2) {
+      return { response, data };
+    }
+
+    const retryAfter = Number(response.headers.get("retry-after"));
+    const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1_000, 5_000)
+      : 750 * (2 ** attempt);
+    await retryDelay(delayMs, init.signal);
+  }
+
+  return { response: lastResponse!, data: lastData };
+}
+
 export function createLLMClient(): JsonLLM {
   const provider = (getEnv("LLM_PROVIDER") ?? "gemini").toLowerCase();
   const apiKey = getEnv("LLM_API_KEY");
@@ -46,7 +94,7 @@ export function createLLMClient(): JsonLLM {
   if (!apiKey) throw new Error("LLM_API_KEY is required");
 
   return {
-    async generateJson(prompt: string, schema?: Record<string, unknown>) {
+    async generateJson(prompt: string, schema?: Record<string, unknown>, signal?: AbortSignal) {
       const finalPrompt = withSchemaHint(prompt, schema);
 
       if (provider === "gemini") {
@@ -55,8 +103,9 @@ export function createLLMClient(): JsonLLM {
         );
         url.searchParams.set("key", apiKey);
 
-        const res = await fetch(url.toString(), {
+        const { response: res, data } = await requestJson(url.toString(), {
           method: "POST",
+          signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: finalPrompt }] }],
@@ -66,16 +115,12 @@ export function createLLMClient(): JsonLLM {
             },
           }),
         });
-
-        const data = await res.json();
         if (!res.ok) {
-          console.error("Gemini raw response:", JSON.stringify(data, null, 2));
           throw new Error(`Gemini request failed: ${res.status}`);
         }
 
         const text = extractGeminiText(data);
         if (!text) {
-          console.error("Gemini raw response:", JSON.stringify(data, null, 2));
           return "";
         }
 
@@ -85,8 +130,9 @@ export function createLLMClient(): JsonLLM {
       if (provider === "openai") {
         const url = `${baseUrl.replace(/\/$/, "")}/chat/completions`;
 
-        const res = await fetch(url, {
+        const { response: res, data } = await requestJson(url, {
           method: "POST",
+          signal,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`,
@@ -98,10 +144,7 @@ export function createLLMClient(): JsonLLM {
             messages: [{ role: "user", content: finalPrompt }],
           }),
         });
-
-        const data = await res.json();
         if (!res.ok) {
-          console.error("OpenAI raw response:", JSON.stringify(data, null, 2));
           throw new Error(`OpenAI request failed: ${res.status}`);
         }
 
@@ -111,8 +154,9 @@ export function createLLMClient(): JsonLLM {
       if (provider === "anthropic") {
         const url = `${baseUrl.replace(/\/$/, "")}/v1/messages`;
 
-        const res = await fetch(url, {
+        const { response: res, data } = await requestJson(url, {
           method: "POST",
+          signal,
           headers: {
             "Content-Type": "application/json",
             "x-api-key": apiKey,
@@ -126,10 +170,7 @@ export function createLLMClient(): JsonLLM {
             messages: [{ role: "user", content: finalPrompt }],
           }),
         });
-
-        const data = await res.json();
         if (!res.ok) {
-          console.error("Anthropic raw response:", JSON.stringify(data, null, 2));
           throw new Error(`Anthropic request failed: ${res.status}`);
         }
 
