@@ -13,7 +13,8 @@
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test tests/app.test.ts tests/citations.test.ts tests/demoResearch.test.ts tests/llmJson.test.ts tests/normalize.test.ts tests/researchStream.test.ts",
     "test:e2e": "playwright test",
-    "smoke:live": "tsx scripts/live-smoke.ts"
+    "smoke:live": "tsx scripts/live-smoke.ts",
+    "record:demo": "npm run build && tsx scripts/record-demo.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
