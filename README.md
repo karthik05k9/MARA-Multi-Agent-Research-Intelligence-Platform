@@ -10,6 +10,14 @@
   <img alt="Express" src="https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white">
   <img alt="Vite" src="https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white">
 </p>
+
+## Demo
+
+<p align="center">
+  <img src="docs/media/mara-demo-preview.gif" alt="MARA research workflow demonstration" width="900">
+  <br>
+  <sub>Evidence graph · Agent intelligence · Source explorer · Grounded follow-ups</sub>
+</p>
   
 MARA is a full-stack research workspace that coordinates specialized agents to search multiple live sources in parallel, normalize and rank the evidence, extract evidence-backed concepts, synthesize findings, and answer follow-up questions from the retrieved documents.
 
@@ -297,6 +305,7 @@ npm run dev:client
 | `npm test` | Run API, citation, LLM-validation, stream-parser, fixture, and ranking tests |
 | `npm run test:e2e` | Build MARA and run desktop/mobile browser tests |
 | `npm run smoke:live` | Exercise the live streamed pipeline and grounded follow-up |
+| `npm run record:demo` | Build MARA and record the portfolio demo to `docs/media/mara-demo.webm` |
 | `npm run build` | Build the client and bundle the server into `dist/` |
 | `npm start` | Serve the production API and built frontend from one process |
 
